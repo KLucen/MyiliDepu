@@ -304,7 +304,8 @@
 **前提**
 
 - **Node.js ≥ 24**（插件用内置 `node:sqlite` 记账，不需要装任何 npm 依赖）；
-- **DSH ≥ 0.2.1-rc.2，且 < 0.3.0**（插件按这个宿主版本契约写的）；
+- **DSH ≥ 0.3.0-rc.2，且 < 0.4.0**（`engines.dsh: ^0.3.0-rc.2`；旧的 0.2.x 宿主不再支持——
+  0.3.0 起「接口准入」从 `connection.requestRejection` 迁到了 WebServer 的 `auth` 声明，见 v1.7.0 说明）；
 - ffmpeg 可选：只有「抽帧看画面」这一路需要它（`frames` / `read --frames` / `debrief`），不装也能用字幕/热评/弹幕理解视频。
 
 **装插件**
