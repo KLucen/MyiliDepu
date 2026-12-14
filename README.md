@@ -15,6 +15,26 @@
 
 > **每次推送到本仓库，这一节都会写上「这一版改了什么」**；逐版本完整记录（含每一条的命令、行号与实测结果）见 [CHANGELOG.md](CHANGELOG.md)。
 
+**v1.7.0（2026-12-14）· 适配 DSH 桌面版 0.3.0（0.3.0-rc.2）：设置页接口重新可用**
+
+- **你的要求**（原话）：「现在 dsh 桌面版更新到 0.3.0 了，为 dsh-myilidepu 也更新到适配新版本」。
+- **症状不是"插件没加载"**：0.3.0 里本插件 `enabled:true` / `fiberPhase:active`，
+  设置页的「我的分身」入口也还在（`settings.section` 的 occupant active）。
+- **真正坏的是准入**：DSH 从 v0.2.2-rc.2 起把「准入」从 `connection.requestRejection`
+  **搬到了 WebServer**（0.3.0 里旧方法已删除）。插件旧的信任栅栏在「既没有新 Peer、
+  也没有旧方法」时按 fail-closed 返回 **503** —— 所以升级后设置页所有接口都会挂。
+- **改法**（`lib/index.js` `route()` / `rejected()`）：
+  - 每条路由注册时显式声明 `auth: 'required'`（0.3.0 的默认值），由 WebServer 在进 handler 之前完成准入；
+  - `rejected()` 接住 WebServer 传进来的第三参 **PeerScope**，只放行 `peer.principal.kind === 'owner'`（主人）；
+    旧版 DSH（≤0.2.x）没有 Peer → 自动退回 `connection.requestRejection`，**两代宿主都能跑**；
+  - 原有兜底照旧：非回环 Host → 403；两条路都不可用 → 503 fail-closed（绝不静默放行）。
+- **版本声明修正**：`package.json` 的 `engines.dsh` 从 `>=0.2.1-rc.2 <0.3.0`
+  （按 SemVer 根本不含 `0.3.0-rc.2`）改成 **`^0.3.0-rc.2`**；插件版本 `1.6.0 → 1.7.0`。
+- **React 19 已核对无需改**：设置页客户端只 `require('react')` + 函数组件/hooks，
+  没有用 `ReactDOM.render` / `findDOMNode` / `defaultProps` 等 React 19 移除的 API。
+- 新增 `tests/compat-0.3.test.mjs` 5 例（路由都带 `auth:'required'`、owner Peer 可读写、
+  非 owner 403、无 Peer 无旧栅栏 503、非回环 Host 403）；全量 **337 例通过**。
+
 **v1.6.0（2026-11-11）· 密钥失效/换模型：从 DSH 本地密钥库一键接上，模型可立即切换**
 
 - **你要求的**（原话）：「由于有时候 api 密钥会出现失效的情况，所以在插件中加入可以导入 dsh 本地的 apikey 和切换模型的功能」。
@@ -579,4 +599,3 @@ $ node -e "..."   # 或直接看 $DSH_HOME/sessions/--D-MyDepu-chat--/myilidepu/
 
 > 侧栏的「水位线」只会默认露前 5 行，分组里会话多了要把她的行往上拖或置顶；
 > 折叠的分组不会点亮等待提示，所以别把 `chat` 这个分组折叠起来。
-

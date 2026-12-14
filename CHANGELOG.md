@@ -1,3 +1,45 @@
+## v1.7.0（2026-12-14）适配 DSH 0.3.0（0.3.0-rc.2）
+
+主人要求（2026-12-14，原话）：「现在 dsh 桌面版更新到 0.3.0 了，为 dsh-myilidepu 也更新到适配新版本」
+
+### 诊断（证据）
+
+- 运行时 `cordis_inspect` host `Runtime.getVersion` → `0.3.0-rc.2`。
+- `plugin_manager list_plugins` 里本插件行 `enabled:true`、`fiberPhase:active`；
+  `Slots.listSubTree settings.section` 里 occupant `id:"myilidepu"` `order:6` `active:true`
+  —— **宿主侧插件加载正常**，不是"没加载"。
+- 真正的兼容缺口：`lib/index.js` 的信任栅栏仍调用 `connection.requestRejection`，
+  而 DSH v0.2.2-rc.2 起该 API 已从 Connection 删除（0.3.0 只剩 WebServer 的 `auth`
+  路由声明 + 准入后的 Peer 第三参；见 DSH 内置 `docs/upgrade-guide/connection-page-peer.md`）。
+  旧代码在 0.3.0 下 `conn.requestRejection` 缺失 → `rejected()` 走 fail-closed 503，
+  设置页全部接口不可用。
+- `package.json` 的 `engines.dsh` 是 `>=0.2.1-rc.2 <0.3.0`：按 SemVer，该区间**不包含**
+  `0.3.0-rc.2`（实测 0.3.0 仍加载成功，属声明过期，一并修正）。
+
+### 做了什么
+
+1. `lib/index.js`：`rejected(req, res, {strict})` → `rejected(req, res, peer, {strict})`：
+   - `peer.principal.kind === 'owner'` → 放行（0.3.0 路径）；
+   - 非 owner Peer → 403「只接受主人（owner）访问」；
+   - 无 Peer（旧宿主 ≤0.2.x / 旧的 in-process 测试）→ 保留原 `connection.requestRejection` 分支；
+   - 两条路都不可用 → 503 fail-closed（沿用 P1-1 的教训：绝不静默放行）。
+2. `route()`：路由注册统一带 `const common = {kind, handler: guarded, auth: 'required'}`，
+   正式路径与 `/dsh-myilidepu/api/*` 别名都生效；`guarded(req, res, peer)` 把 Peer 透传给 handler。
+   顶部注释同步改为"WebServer auth + owner Peer（旧版走 connection.requestRejection）"。
+3. `package.json`：`version 1.6.0 → 1.7.0`；`engines.dsh` → **`^0.3.0-rc.2`**
+   （= `>=0.3.0-rc.2 <0.4.0`，覆盖 0.3.0-rc.2 ~ 0.3.x；`engines.node` 保持 `>=24`）。
+4. 新增 `tests/compat-0.3.test.mjs`（5 例）：所有路由都显式 `auth:'required'`（含别名）；
+   0.3.0 形态（无 connection 服务）下 owner Peer 能读设置；非 owner Peer 403；
+   既无 Peer 也无旧栅栏 → 503；非回环 Host → 403。
+
+### 验证
+
+- `node --test "tests/*.test.mjs"` → **337 tests / 337 pass / 0 fail**（新增 5 例，旧 332 例不回归）。
+- `cordis.patch.yml` 里 `<dir>` 为 `C:\Users\KLucen\Desktop\肥鱼嘟嘟可\MyiliDepu`，
+  profile 以 link 方式引用本仓库。
+- 宿主侧代码改动需让 DSH 重新组合插件：`plugin_manager set_plugin enabled:true`
+  会触发 recomposition；若界面没刷新，再**完全退出 DSH 重开**最稳。
+
 ## v1.6.0（2026-11-11）导入 DSH 本地 apikey + 切换模型
 
 主人要求（2026-11-11，原话）：「由于有时候 api 密钥会出现失效的情况，所以在插件中加入可以导入
